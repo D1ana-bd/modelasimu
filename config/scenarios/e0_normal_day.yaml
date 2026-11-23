@@ -1,0 +1,15 @@
+# E0 – Dia normal (sem evento)
+# Serve de referência: o critério de otimização compara as desistências na
+# cidade de cada experiência com as de E0 (no máximo +2 p.p.).
+name: e0_normal_day
+description: "Sem evento, matching imediato, sem reposicionamento"
+
+# Só se escreve o que muda em relação ao config/base.yaml
+overrides:
+  demand:
+    event:
+      enabled: false
+  policy:
+    matching: immediate
+    relocation:
+      enabled: false

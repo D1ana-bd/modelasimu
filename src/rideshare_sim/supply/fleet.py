@@ -14,7 +14,7 @@ def create_fleet(model) -> list[Vehicle]:
     fleet = []
     for _ in range(s["n_vehicles"]):
         v = Vehicle(model)
-        cell = model.world.random_cell_near_stadium(model.rng, s["initial_radius_cells"])
+        cell = model.world.random_cell_near_stadium(model.rng_fleet, s["initial_radius_cells"])
         model.grid.place_agent(v, cell)
         fleet.append(v)
     return fleet

@@ -18,6 +18,7 @@ import copy
 from pathlib import Path
 
 import mesa
+import numpy as np
 import yaml
 
 from rideshare_sim.core.entities import PassengerType, RequestStatus
@@ -57,8 +58,26 @@ class RideshareModel(mesa.Model):
         if patience_mean_min is not None:
             params["demand"]["patience_mean_min"] = patience_mean_min
 
-        super().__init__(rng=params["seed"] if seed is None else seed)
+        seed = params["seed"] if seed is None else seed
+        super().__init__(rng=seed)
         self.params = params
+        self.seed = seed
+
+        # Números aleatórios comuns (CRN): uma sequência independente por fonte
+        # de aleatoriedade, todas derivadas da mesma semente. Assim, com a mesma
+        # semente, os pedidos da cidade (instantes, origens, destinos, paciências)
+        # e a posição inicial da frota são EXATAMENTE iguais em todas as
+        # experiências (E0, E1, E2, ...): o evento ou a política não "gastam"
+        # números da cidade. Só muda o que a experiência muda de propósito.
+        #   fleet  → posições iniciais dos carros
+        #   city   → pedidos normais da cidade
+        #   event  → pedidos do pico do evento
+        #   policy → reservado para regras com aleatoriedade (ex.: reposicionamento)
+        fleet_ss, city_ss, event_ss, policy_ss = np.random.SeedSequence(seed).spawn(4)
+        self.rng_fleet = np.random.default_rng(fleet_ss)
+        self.rng_city = np.random.default_rng(city_ss)
+        self.rng_event = np.random.default_rng(event_ss)
+        self.rng_policy = np.random.default_rng(policy_ss)
         self.tick_minutes = params["time"]["tick_minutes"]
         self.start_min = params["time"]["start_min"]
         self.end_min = params["time"]["end_min"]
@@ -113,21 +132,24 @@ class RideshareModel(mesa.Model):
     def waiting_passengers(self) -> list[Passenger]:
         return [p for p in self.passengers if p.status == RequestStatus.WAITING]
 
-    def _new_passenger(self, origin, ptype: PassengerType) -> None:
+    def _new_passenger(self, origin, ptype: PassengerType, rng: np.random.Generator) -> None:
+        """Cria um passageiro; `rng` é a sequência da fonte (cidade ou evento)."""
         d = self.params["demand"]
-        patience = min(self.rng.exponential(d["patience_mean_min"]), d["patience_max_min"])
-        destination = self.world.random_destination(self.rng, origin)
+        patience = min(rng.exponential(d["patience_mean_min"]), d["patience_max_min"])
+        destination = self.world.random_destination(rng, origin)
         p = Passenger(self, origin, destination, ptype, patience)
         self.grid.place_agent(p, origin)
         self.passengers.append(p)
 
     def _spawn_passengers(self) -> None:
         # procura normal: em qualquer ponto da cidade
-        for _ in range(city_requests(self.time_min, self.params, self.rng)):
-            self._new_passenger(self.world.random_cell(self.rng), PassengerType.CITY)
+        rng = self.rng_city
+        for _ in range(city_requests(self.time_min, self.params, rng)):
+            self._new_passenger(self.world.random_cell(rng), PassengerType.CITY, rng)
         # pico do evento: no estádio
-        for _ in range(event_requests(self.time_min, self.params, self.rng)):
-            self._new_passenger(self.world.stadium, PassengerType.EVENT)
+        rng = self.rng_event
+        for _ in range(event_requests(self.time_min, self.params, rng)):
+            self._new_passenger(self.world.stadium, PassengerType.EVENT, rng)
 
     def _dispatch(self) -> None:
         waiting = self.waiting_passengers()
