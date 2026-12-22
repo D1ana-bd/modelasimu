@@ -5,6 +5,7 @@ O modelo é o mesmo (Mesa): este ficheiro só o DESENHA.
 Correr na raiz do repositório:
     python viz/pygame_app.py
     python viz/pygame_app.py --vehicles 300 --seed 7
+    python viz/pygame_app.py --relocate --cap 30
 
 Guardar uma imagem de um instante (útil para o relatório):
     python viz/pygame_app.py --snapshot figura.png --at 15
@@ -363,17 +364,58 @@ class Panel:
         # frota
         r = pygame.Rect(x, y, w, 66)
         self.card(screen, r)
+        n_fleet = max(len(model.vehicles), 1)
         busy = sum(v.status != VehicleStatus.IDLE for v in model.vehicles)
-        util = 100 * busy / max(len(model.vehicles), 1)
+        relocating = sum(v.status == VehicleStatus.RELOCATING for v in model.vehicles)
+        util = 100 * busy / n_fleet
         _text(screen, "UTILIZAÇÃO DA FROTA", (r.x + 14, r.y + 10), font(14, True), TEXT)
         _text(screen, f"{util:.0f}%  ·  {len(model.vehicles) - busy} livres de {len(model.vehicles)}",
               (r.right - 14, r.y + 10), font(14, True), CAR_IDLE, "topright")
         bar = pygame.Rect(r.x + 14, r.y + 38, r.w - 28, 14)
         pygame.draw.rect(screen, (16, 21, 30), bar, border_radius=7)
-        fill = bar.copy()
-        fill.w = max(int(bar.w * util / 100), 1)
-        pygame.draw.rect(screen, CAR_BUSY, fill, border_radius=7)
+        if busy > 0:
+            fill = bar.copy()
+            fill.w = max(int(bar.w * busy / n_fleet), 1)
+            pygame.draw.rect(screen, CAR_BUSY, fill, border_radius=7)
+            if relocating > 0:
+                w_service = int(bar.w * (busy - relocating) / n_fleet)
+                w_reloc = max(fill.w - w_service, 2)
+                reloc_rect = pygame.Rect(bar.x + w_service, bar.y, min(w_reloc, bar.w - w_service), bar.h)
+                left_r = 7 if w_service == 0 else 0
+                pygame.draw.rect(
+                    screen,
+                    CAR_RELOC,
+                    reloc_rect,
+                    border_top_left_radius=left_r,
+                    border_bottom_left_radius=left_r,
+                    border_top_right_radius=7,
+                    border_bottom_right_radius=7,
+                )
         y += 76
+
+        # reposicionamento
+        r = pygame.Rect(x, y, w, 46)
+        self.card(screen, r)
+        reloc_cfg = model.params["policy"]["relocation"]
+        _text(screen, "REPOSICIONAMENTO", (r.x + 14, r.y + 15), font(14, True), TEXT)
+        if not reloc_cfg["enabled"]:
+            _text(screen, "DESATIVADO", (r.right - 14, r.y + 15), font(13, True), TEXT_3, "topright")
+        else:
+            cap = reloc_cfg["cap_pct"]
+            cap_txt = "sem limite" if cap is None else f"máx. {cap:g}%"
+            in_zone_idle = sum(
+                v.status == VehicleStatus.IDLE and model.world.in_event_zone(v.pos)
+                for v in model.vehicles
+            )
+            _text(
+                screen,
+                f"{cap_txt}  ·  {relocating} a caminho  ·  {in_zone_idle} na zona",
+                (r.right - 14, r.y + 15),
+                font(13, True),
+                CAR_RELOC,
+                "topright",
+            )
+        y += 56
 
         # km vazios
         r = pygame.Rect(x, y, w, 52)
@@ -386,11 +428,11 @@ class Panel:
         y += 62
 
         # mini-gráfico: pessoas à espera
-        r = pygame.Rect(x, y, w, 150)
+        r = pygame.Rect(x, y, w, 140)
         self.card(screen, r)
         _text(screen, "PESSOAS À ESPERA AO LONGO DO TEMPO", (r.x + 14, r.y + 10), font(13, True), TEXT)
         self._sparkline(screen, pygame.Rect(r.x + 14, r.y + 34, r.w - 28, r.h - 50), model)
-        y += 160
+        y += 150
 
         # legenda
         r = pygame.Rect(x, y, w, 112)
@@ -468,6 +510,10 @@ class App:
             params["supply"]["n_vehicles"] = self.args.vehicles
         if self.args.no_event:
             params["demand"]["event"]["enabled"] = False
+        if self.args.relocate or self.args.cap is not None:
+            params["policy"]["relocation"]["enabled"] = True
+        if self.args.cap is not None:
+            params["policy"]["relocation"]["cap_pct"] = self.args.cap
         self.model = RideshareModel(params=params, seed=self.args.seed)
         self.city = CityRenderer(self.model)
         self.panel = Panel(self.city.size, self.city.size)
@@ -549,6 +595,8 @@ def main() -> None:
     ap.add_argument("--vehicles", type=int, help="número de carros")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--no-event", action="store_true", help="dia normal, sem evento (E0)")
+    ap.add_argument("--relocate", action="store_true", help="ativar reposicionamento preventivo (E3/E4)")
+    ap.add_argument("--cap", type=float, help="limite do reposicionamento em %% da frota (ativa --relocate)")
     ap.add_argument("--snapshot", help="guardar uma imagem em vez de abrir a janela")
     ap.add_argument("--at", type=float, default=15, help="minuto da imagem (com --snapshot)")
     args = ap.parse_args()

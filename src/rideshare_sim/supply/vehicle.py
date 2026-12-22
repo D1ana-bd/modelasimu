@@ -5,6 +5,7 @@ from __future__ import annotations
 import mesa
 
 from rideshare_sim.core.entities import RequestStatus, VehicleStatus
+from rideshare_sim.core.interfaces import Cell
 
 
 class Vehicle(mesa.Agent):
@@ -30,6 +31,14 @@ class Vehicle(mesa.Agent):
         self.status = VehicleStatus.TO_PICKUP
         self.passenger = passenger
         self.target = passenger.pos
+
+    def relocate_to(self, target: Cell) -> None:
+        """A plataforma manda o carro vazio para uma célula (ex.: zona do evento)."""
+        if self.pos == target:
+            return
+        self.status = VehicleStatus.RELOCATING
+        self.passenger = None
+        self.target = target
 
     def step(self) -> None:
         if self.status == VehicleStatus.IDLE:
@@ -66,4 +75,8 @@ class Vehicle(mesa.Agent):
             p.remove()
             self.status = VehicleStatus.IDLE
             self.passenger = None
+            self.target = None
+
+        elif self.status == VehicleStatus.RELOCATING:
+            self.status = VehicleStatus.IDLE
             self.target = None

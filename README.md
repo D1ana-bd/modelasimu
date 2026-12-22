@@ -250,4 +250,4 @@ Os dados de NYC são opcionais (possível extensão da Fase 5) e servem só para
 | Nome | Papel |
 |---|---|
 | Diana | Pessoa X – Fases 1 (baseline), 2 (matching em lote) e 5 (extensão) |
-| _[nome]_ | Pessoa Y – Fases 3 (reposicionamento) e 4 (robustez) |
+| Catarina | Pessoa Y – Fases 3 (reposicionamento) e 4 (robustez) |

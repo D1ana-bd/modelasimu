@@ -20,8 +20,8 @@
 | 2 | **2.º feedback do professor:** modelar só o estádio esconde o custo de tirar carros à cidade | ✅ |
 | 2 | **Reenquadramento:** cidade inteira + pico do evento como cenário; novo modelo conceptual | ✅ |
 | 2 | Nova lista de prioridades e divisão do trabalho por passos | ✅ |
-| 3 | **Passo 0:** as duas leem o modelo e validam-no com o professor | ⏳ Agora |
-| 3 | **Passo 1:** adaptar o núcleo do código ao novo modelo | ⏳ A seguir |
+| 3 | **Passo 0:** as duas leem o modelo e validam-no com o professor | ✅ |
+| 3 | **Passo 1:** adaptar o núcleo do código ao novo modelo | ✅ |
 
 ---
 
@@ -125,17 +125,17 @@ Continuam válidos no novo modelo; só precisam de pequenos ajustes no Passo 1. 
 
 ## 6. Próximos passos
 
-### Passo 0 – Validar o modelo (agora)
-- [ ] A colega lê o modelo conceptual (documento da proposta ou `projeto_guide.md`, secção 2)
-- [ ] As duas concordam com o modelo, as experiências e o critério de otimização
-- [ ] Apresentar ao professor: *"Vamos modelar uma cidade com um serviço de TVDE e estudar como gerir a frota num pico de procura localizado, como a saída de um jogo, sem prejudicar o resto da cidade."*
+### Passo 0 – Validar o modelo (concluído)
+- [x] A colega lê o modelo conceptual (documento da proposta ou `projeto_guide.md`, secção 2)
+- [x] As duas concordam com o modelo, as experiências e o critério de otimização
+- [x] Apresentar ao professor: *"Vamos modelar uma cidade com um serviço de TVDE e estudar como gerir a frota num pico de procura localizado, como a saída de um jogo, sem prejudicar o resto da cidade."*
 
-### Passo 1 – Adaptar o núcleo (juntas, na `develop`)
-- [ ] `config/base.yaml`: novos parâmetros
-- [ ] `world/grid_world.py`: zona do evento
-- [ ] `core/entities.py` e `core/interfaces.py`: tipo e origem do passageiro
-- [ ] `model.py`: relógio de −60 a +120 min, duas fontes de procura, passo de reposicionamento
-- [ ] `tests/test_model.py`: ajustar
+### Passo 1 – Adaptar o núcleo (concluído na `develop`)
+- [x] `config/base.yaml`: novos parâmetros
+- [x] `world/grid_world.py`: zona do evento
+- [x] `core/entities.py` e `core/interfaces.py`: tipo e origem do passageiro
+- [x] `model.py`: relógio de −60 a +120 min, duas fontes de procura, passo de reposicionamento
+- [x] `tests/test_model.py`: ajustar
 
 ### Passo 2 – Prioridade 1 (em paralelo)
 

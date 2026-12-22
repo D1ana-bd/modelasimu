@@ -343,8 +343,8 @@ modelasimu/
 ### Passo 0 – Fechar o modelo (juntas)
 
 - [x] Modelo conceptual escrito (documento da proposta e secção 2 deste guia)
-- [ ] As duas leem e concordam
-- [ ] Validar com o professor
+- [x] As duas leem e concordam
+- [x] Validar com o professor
 
 ### Passo 1 – Adaptar o núcleo ao novo modelo (juntas, na `develop`)
 

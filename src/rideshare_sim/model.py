@@ -26,6 +26,7 @@ from rideshare_sim.demand.arrivals import city_requests, event_requests
 from rideshare_sim.demand.passenger import Passenger
 from rideshare_sim.supply.fleet import create_fleet
 from rideshare_sim.supply.matching import match_immediate
+from rideshare_sim.supply.relocation import relocate_to_event
 from rideshare_sim.world.grid_world import GridWorld
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "base.yaml"
@@ -76,6 +77,7 @@ class RideshareModel(mesa.Model):
         self.match = match_immediate            # match_batch entra em feature/batch-matching
         self.batch_window_ticks = policy["batch_window_ticks"] if policy["matching"] == "batch" else 1
         self.relocation_enabled = policy["relocation"]["enabled"]
+        self.relocate = relocate_to_event
 
         self.datacollector = mesa.DataCollector(model_reporters=MODEL_REPORTERS)
         self.datacollector.collect(self)
@@ -141,9 +143,13 @@ class RideshareModel(mesa.Model):
             v.assign(p)
 
     def _relocate(self) -> None:
-        """Passo 4. Implementado em feature/relocation (supply/relocation.py)."""
-        if self.relocation_enabled:
-            raise NotImplementedError("O reposicionamento entra em feature/relocation.")
+        if not self.relocation_enabled:
+            return
+        free = [v for v in self.vehicles if v.is_free]
+        if not free:
+            return
+        for v, target in self.relocate(free, self.time_min, self.params, self.world):
+            v.relocate_to(target)
 
 
 def run_replication(params: dict | None = None, seed: int | None = None) -> RideshareModel:
