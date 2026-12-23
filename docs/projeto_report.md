@@ -228,10 +228,61 @@ Análise completa em `notebooks/02_batch_h4.ipynb`.
 
 ### Integração
 - [x] Fase 1 na `develop`
-- [ ] Tag `v0.1-baseline`
-- [ ] PR da Fase 2 (`feature/phase2-batch-matching` → `develop`)
-- [ ] Fase 3: juntar a `develop` à `feature/phase3-relocation`, trocar os cenários E3/E4 pelo formato `overrides:` (E4 = 5 ficheiros, X = 10…50) e abrir o PR
-- [ ] Testes do reposicionamento (verificação cruzada, Diana), depois de a Fase 3 estar na `develop`
+- [x] Fase 3: juntar a `develop` à `feature/phase3-relocation`, trocar os cenários E3/E4 pelo formato `overrides:` (E4 = 5 ficheiros, X = 10…50) e abrir o PR
+- [x] Testes do reposicionamento (verificação cruzada, Diana), depois de a Fase 3 estar na `develop`
+
+### Correções feitas na Fase 3 para funcionar com as Fases 1 e 2 (Diana, 23/12/2026)
+
+> **Para a Catarina (e para o Antigravity):** o código do reposicionamento **não foi alterado**. Só mudaram os ficheiros de cenário da Fase 3, para funcionarem com o `experiments/run.py`, que entrou na Fase 1. Esta secção explica porquê e como escrever cenários daqui para a frente.
+
+#### O problema
+Os cenários `e3_relocation.yaml` e `e4_relocation_cap.yaml` eram **cópias completas do `config/base.yaml`**. O `run.py` não lê cenários assim: lê só o que está dentro de um bloco `overrides:`. Como esse bloco não existia, o `run.py` **ignorava tudo em silêncio** e corria o E3 com o reposicionamento **desligado**, ou seja, igual ao E1. Os resultados pareciam válidos mas estavam errados.
+
+Além disso, o E4 tinha uma lista `cap_pct_values: [10, 20, 30, 40, 50]`. Essa chave não existe no `base.yaml` e o `run.py` corre **um cenário de cada vez**, por isso não sabia o que fazer com uma lista.
+
+#### O que mudou
+| Antes | Agora |
+|---|---|
+| `e3_relocation.yaml` (cópia do base.yaml) | `e3_relocation.yaml` (só o que muda, em `overrides:`) |
+| `e4_relocation_cap.yaml` (com `cap_pct_values`) | 5 ficheiros: `e4_relocation_cap10.yaml`, `cap20`, `cap30`, `cap40`, `cap50` |
+| o `run.py` aceitava qualquer ficheiro | o `run.py` **dá erro** se o cenário tiver outras chaves no topo além de `name`, `description` e `overrides` (Fase 2) |
+
+Não foi alterado: `supply/relocation.py`, `supply/vehicle.py`, `model.py`, `viz/pygame_app.py`.
+
+#### Regras para escrever um cenário (obrigatórias)
+1. Um cenário = **uma experiência** = um ficheiro em `config/scenarios/`.
+2. No topo só pode haver **três chaves**: `name`, `description` e `overrides`.
+3. `name` é igual ao nome do ficheiro sem `.yaml`. É também o nome do CSV gerado em `experiments/results/`.
+4. Dentro de `overrides:` escreve-se **só o que muda** face ao `config/base.yaml`, com a mesma estrutura de chaves do base.
+5. Só se podem usar chaves que **já existem** no `base.yaml`. Uma chave nova ou com gralha (por exemplo `enabeld`) dá erro de propósito.
+6. Para estudar vários valores de um parâmetro (por exemplo X = 10…50%), faz-se **um ficheiro por valor**, não uma lista.
+
+Exemplo (`config/scenarios/e4_relocation_cap20.yaml`):
+```yaml
+name: e4_relocation_cap20
+description: "Evento normal, matching imediato, reposicionamento até 20% da frota"
+overrides:
+  demand:
+    event:
+      enabled: true
+  policy:
+    matching: immediate
+    relocation:
+      enabled: true
+      cap_pct: 20
+      lead_min: 15
+```
+
+#### Como correr e verificar
+```bash
+pytest                                                    # tem de dar tudo verde (75 testes)
+python -m experiments.run config/scenarios/e3_relocation.yaml
+for X in 10 20 30 40 50; do python -m experiments.run config/scenarios/e4_relocation_cap$X.yaml; done
+python -m analysis.stats experiments/results/e3_relocation.csv --compare experiments/results/e1_baseline.csv
+```
+- O teste `test_all_scenario_files_are_valid` (em `tests/test_run.py`) carrega **todos** os ficheiros de `config/scenarios/`: se um cenário estiver mal escrito, este teste falha.
+- Cada experiência usa as sementes 0…29 (números aleatórios comuns). Por isso o E3 e o E4 comparam-se com o E1 **semente a semente**, com `analysis.stats ... --compare`.
+- Se o reposicionamento precisar de aleatoriedade, deve usar `model.rng_policy` (e nunca `model.rng`), para não estragar os números aleatórios comuns.
 
 ### Experiências e análise
 - [ ] E3 e E4 com 30 replicações e análise da H2/H3 (Catarina)
