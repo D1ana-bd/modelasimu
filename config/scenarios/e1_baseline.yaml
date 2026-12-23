@@ -1,0 +1,15 @@
+# E1 – Baseline: evento normal, sem nenhuma política especial
+# Testa a H1 (sem política, o evento colapsa e a cidade sofre pouco).
+name: e1_baseline
+description: "Evento normal, matching imediato, sem reposicionamento"
+
+# Só se escreve o que muda em relação ao config/base.yaml
+# (aqui é igual ao base, mas fica explícito para não depender do base mudar)
+overrides:
+  demand:
+    event:
+      enabled: true
+  policy:
+    matching: immediate
+    relocation:
+      enabled: false

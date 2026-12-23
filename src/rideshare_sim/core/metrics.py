@@ -14,13 +14,26 @@ def _count(model, status, ptype=None) -> int:
                if p.status == status and (ptype is None or p.ptype == ptype))
 
 
-def _pct_abandoned(model, ptype) -> float:
-    """% de desistências entre os pedidos já resolvidos (servidos ou abandonados) deste tipo."""
-    done = [p for p in model.passengers if p.ptype == ptype
-            and p.status in (RequestStatus.ABANDONED, RequestStatus.SERVED)]
-    if not done:
+def pct_abandoned(passengers) -> float:
+    """% de desistências entre os pedidos com desfecho já conhecido.
+
+    Definição usada em todo o projeto (gráficos e KPIs finais):
+        desistências / (pedidos − pedidos ainda à espera de match)
+
+    Quem já tem carro (MATCHED, RIDING, SERVED) já não pode desistir, porque a
+    paciência só conta enquanto espera; por isso entra no denominador como
+    "não desistiu". Só fica de fora quem ainda está à espera (WAITING), cujo
+    desfecho ainda não se sabe.
+    """
+    decided = [p for p in passengers if p.status != RequestStatus.WAITING]
+    if not decided:
         return 0.0
-    return 100 * sum(p.status == RequestStatus.ABANDONED for p in done) / len(done)
+    return 100 * sum(p.status == RequestStatus.ABANDONED for p in decided) / len(decided)
+
+
+def _pct_abandoned(model, ptype) -> float:
+    """% de desistências (ver `pct_abandoned`) só dos passageiros deste tipo."""
+    return pct_abandoned([p for p in model.passengers if p.ptype == ptype])
 
 
 MODEL_REPORTERS = {
@@ -40,6 +53,37 @@ MODEL_REPORTERS = {
 
 # ------------------------------------------------------ no fim da replicação
 
+def _wait_stats(passengers) -> tuple[float, float]:
+    """Espera até à recolha (média e P90, em min) de quem chegou a ser recolhido.
+
+    Quem desistiu não entra (nunca foi recolhido): isto subestima a espera
+    quando há muitas desistências, por isso deve ler-se junto com a % de
+    desistências. Sem nenhum passageiro recolhido devolve NaN (sem dados).
+    """
+    waits = np.array([p.wait_for_pickup for p in passengers if p.t_pickup is not None])
+    if not waits.size:
+        return np.nan, np.nan
+    return float(waits.mean()), float(np.percentile(waits, 90))
+
+
+def zone_kpis(passengers, zone: str) -> dict:
+    """KPIs de uma zona, com o nome da zona como sufixo.
+
+    A zona é definida pelo TIPO de passageiro (decisão do grupo, opção A):
+        "event" = pico do estádio (PassengerType.EVENT)
+        "city"  = procura normal da cidade (PassengerType.CITY)
+    """
+    ptype = {"event": PassengerType.EVENT, "city": PassengerType.CITY}[zone]
+    group = [p for p in passengers if p.ptype == ptype]
+    wait_mean, wait_p90 = _wait_stats(group)
+    return {
+        f"n_requests_{zone}": len(group),
+        f"wait_mean_{zone}_min": wait_mean,
+        f"wait_p90_{zone}_min": wait_p90,
+        f"pct_abandoned_{zone}": pct_abandoned(group),
+    }
+
+
 def compute_kpis(model) -> dict:
     passengers = model.passengers
     vehicles = model.vehicles
@@ -47,7 +91,7 @@ def compute_kpis(model) -> dict:
 
     served = [p for p in passengers if p.status == RequestStatus.SERVED]
     abandoned = [p for p in passengers if p.status == RequestStatus.ABANDONED]
-    waits = np.array([p.wait_for_pickup for p in passengers if p.t_pickup is not None])
+    wait_mean, wait_p90 = _wait_stats(passengers)
 
     total_ticks = model.steps
     utilization = (sum(v.busy_ticks for v in vehicles) / (len(vehicles) * total_ticks)
@@ -60,14 +104,14 @@ def compute_kpis(model) -> dict:
     left_queue = [p.t_match for p in passengers if p.t_match is not None]
     left_queue += [p.t_abandon for p in abandoned]
 
-    return {
+    kpis = {
         "n_requests": n,
         "n_served": len(served),
         "n_abandoned": len(abandoned),
         "n_unresolved": n - len(served) - len(abandoned),
-        "pct_abandoned": 100 * len(abandoned) / n if n else 0.0,
-        "wait_mean_min": float(waits.mean()) if waits.size else np.nan,
-        "wait_p90_min": float(np.percentile(waits, 90)) if waits.size else np.nan,
+        "pct_abandoned": pct_abandoned(passengers),
+        "wait_mean_min": wait_mean,
+        "wait_p90_min": wait_p90,
         "utilization": utilization,
         "km_empty": km_empty,
         "km_loaded": km_loaded,
@@ -76,4 +120,8 @@ def compute_kpis(model) -> dict:
         "clearance_time_min": max(left_queue) if left_queue else 0.0,
         "end_time_min": model.time_min,
     }
+    # KPIs por zona (evento vs. resto da cidade)
+    kpis.update(zone_kpis(passengers, "event"))
+    kpis.update(zone_kpis(passengers, "city"))
+    return kpis
 

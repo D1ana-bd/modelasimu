@@ -1,0 +1,16 @@
+# E0b – Matching em lote num dia normal (sem evento)
+# Igual ao E0, mas com matching em lote. Para a H4: o ganho do lote num dia
+# normal (E0b − E0) compara-se com o ganho no pico (E2 − E1).
+name: e0b_batch_normal_day
+description: "Sem evento, matching em lote (janela de 1 min), sem reposicionamento"
+
+# Só se escreve o que muda em relação ao config/base.yaml
+overrides:
+  demand:
+    event:
+      enabled: false
+  policy:
+    matching: batch
+    batch_window_ticks: 2    # 2 passos de 30 s = janela de 1 min
+    relocation:
+      enabled: false

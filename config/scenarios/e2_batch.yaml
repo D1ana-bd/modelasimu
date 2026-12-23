@@ -1,0 +1,17 @@
+# E2 – Matching em lote, com evento
+# Igual ao E1 (baseline), mas o matching é em lote: a cada 1 min junta os
+# pedidos e escolhe a afetação que minimiza o tempo total de recolha.
+# Comparar com E1 para a H4.
+name: e2_batch
+description: "Evento normal, matching em lote (janela de 1 min), sem reposicionamento"
+
+# Só se escreve o que muda em relação ao config/base.yaml
+overrides:
+  demand:
+    event:
+      enabled: true
+  policy:
+    matching: batch
+    batch_window_ticks: 2    # 2 passos de 30 s = janela de 1 min
+    relocation:
+      enabled: false

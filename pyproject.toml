@@ -9,3 +9,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+[tool.pytest.ini_options]
+# a raiz do repositório entra no caminho, para os testes importarem experiments/ e analysis/
+pythonpath = ["."]
+testpaths = ["tests"]
