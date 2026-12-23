@@ -1,0 +1,17 @@
+# E2b – Matching em lote com janela de 30 s, com evento
+# Experiência de controlo: o imediato decide a cada 30 s e o E2 a cada 1 min.
+# Com a mesma janela do imediato, E2b vs. E1 mede só o efeito do ALGORITMO
+# (guloso vs. ótimo); E2 vs. E2b mede só o efeito de esperar pela janela.
+name: e2b_batch_30s
+description: "Evento normal, matching em lote (janela de 30 s), sem reposicionamento"
+
+# Só se escreve o que muda em relação ao config/base.yaml
+overrides:
+  demand:
+    event:
+      enabled: true
+  policy:
+    matching: batch
+    batch_window_ticks: 1    # 1 passo = janela de 30 s (igual ao imediato)
+    relocation:
+      enabled: false
