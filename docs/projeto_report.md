@@ -3,7 +3,7 @@
 > Este documento explica **o que já foi feito, porquê, o que mudou e quais são os próximos passos**.
 > Para o plano completo (modelo conceptual, prioridades, divisão por passos e ficheiros), ver `projeto_guide.md`.
 
-**Ponto de situação (23/11/2026):** o projeto foi **reenquadrado** depois do segundo feedback do professor. Deixámos de modelar só a zona do estádio e passámos a modelar **uma cidade inteira**, em que o jogo é apenas **um cenário** de pico de procura. O **modelo conceptual novo está fechado** (documento da proposta e secção 2 do `projeto_guide.md`). O código em Mesa já corre, mas ainda segue o modelo antigo: o próximo passo é **adaptá-lo ao novo modelo** (Passo 1 do guia).
+**Ponto de situação (23/12/2026):** o núcleo do modelo foi adaptado ao novo enquadramento (cidade inteira + pico do evento). A **Fase 1 (baseline, E0 vs. E1)** está na `develop`; a **Fase 2 (matching em lote, E2)** está na branch `feature/phase2-batch-matching`; a **Fase 3 (reposicionamento, E3–E4)** está implementada na `feature/phase3-relocation` e falta juntá-la e correr as experiências. Resultados e decisões das Fases 1 e 2 nas **secções 7 a 9**; próximos passos atualizados na **secção 10** (a secção 6 é o plano antigo).
 
 ---
 
@@ -90,36 +90,38 @@ O modelo conceptual completo, organizado segundo **Robinson (2008)**, está no d
 
 ## 5. O que existe no código hoje
 
-O código corre e os testes passam, mas **ainda segue o modelo antigo** (só estádio). A última coluna diz o que muda.
+O código segue o modelo conceptual novo. **75 testes a passar** (na `feature/phase2-batch-matching`).
 
-| Ficheiro | O que faz hoje | O que falta para o novo modelo | Dono |
-|---|---|---|---|
-| `config/base.yaml` | Parâmetros do modelo antigo | Início em −60 min, procura normal, curva do pico, zona do evento, limite X, paciência de 10 min (máx. 30) | Juntas |
-| `model.py` | Modelo Mesa: pedidos só no estádio | Relógio a começar em −60 min; duas fontes de procura; passo de reposicionamento | Juntas |
-| `world/grid_world.py` | Grelha 41×41 com o estádio no centro | Zona do evento; sorteio de células em toda a cidade | Juntas |
-| `core/entities.py` | Estados do passageiro e do carro | Tipo de passageiro (cidade/evento) | Juntas |
-| `core/interfaces.py` | Contratos entre as partes | Origem e tipo do passageiro; contrato do reposicionamento | Juntas |
-| `core/metrics.py` | KPIs gerais | Passa a juntar os KPIs da procura e da oferta | Juntas |
-| `demand/arrivals.py` | Taxa constante de pedidos no estádio | Procura normal + curva do pico | **A** |
-| `demand/passenger.py` | Agente Passageiro (paciência e desistência) | Origem e tipo | **A** |
-| `supply/fleet.py` | Carros à volta do estádio | Carros espalhados pela cidade | **B** |
-| `supply/vehicle.py` | Agente Carro (recolhe, entrega, conta km) | Estado "a reposicionar" | **B** |
-| `supply/matching.py` | Matching imediato | Matching em lote (passo 3) | **B** |
-| `viz/app.py` | Grelha, 2 gráficos, sliders | Zona do evento sombreada, legenda, minutos, KPIs evento vs. cidade | Juntas |
-| `tests/test_model.py` | 6 testes a passar | Ajustar ao novo relógio e às duas fontes de procura | Juntas |
-
-### Os 6 testes atuais (verificação)
-
-| Teste | Verifica | Tipo |
+| Ficheiro | O que faz | Fase |
 |---|---|---|
-| `test_request_balance` | Servidos + abandonados + em curso = total | Balanço de entidades |
-| `test_same_seed_same_result` | A mesma semente dá o mesmo resultado | Reprodutibilidade |
-| `test_single_trip_by_hand` | 1 carro a 3 células, destino a 4: recolha ao passo 3, chegada ao passo 7 | Caso calculado à mão |
-| `test_no_vehicles_nobody_served` | Sem carros, ninguém é servido | Caso extremo |
-| `test_huge_fleet_nobody_abandons` | Com carros de sobra, ninguém desiste | Caso extremo |
-| `test_more_vehicles_less_waiting` | Mais carros nunca pioram a espera | Monotonia |
+| `config/base.yaml` | Parâmetros do baseline (E1): tempo −60…+120 min, grelha 41×41, procura da cidade e pico, frota de 150, políticas | Núcleo |
+| `config/scenarios/*.yaml` | Uma experiência por ficheiro; só o que muda face ao `base.yaml`, dentro de `overrides:` | 1, 2, 3 |
+| `src/rideshare_sim/model.py` | Modelo Mesa; uma sequência aleatória por fonte (números aleatórios comuns); escolhe o matching pelo config | Núcleo, 1, 2 |
+| `src/rideshare_sim/core/metrics.py` | KPIs em tempo real e no fim; **KPIs por zona** (evento e cidade) | 1 |
+| `src/rideshare_sim/demand/` | Procura da cidade (Poisson) e pico do evento (triangular); passageiro com paciência | Núcleo |
+| `src/rideshare_sim/supply/matching.py` | `match_immediate` (baseline) e **`match_batch`** (afetação ótima) | 2 |
+| `src/rideshare_sim/supply/relocation.py` | Reposicionamento para o estádio, com limite X% | 3 |
+| `experiments/run.py` | Corre N replicações de um cenário e grava CSV (KPIs, série temporal, parâmetros) | 1 |
+| `analysis/stats.py` | Média, IC 95% (t de Student), comparação emparelhada, nº de replicações necessárias | 1 |
+| `analysis/plots.py` | Gráficos (pessoas à espera ao longo do tempo, KPIs por zona) e tabela de KPIs | 1 |
+| `notebooks/01_baseline_h1.ipynb` | Análise da H1 | 1 |
+| `notebooks/02_batch_h4.ipynb` | Análise da H4 | 2 |
+| `viz/pygame_app.py`, `viz/app.py` | Visualização (Pygame e Solara) | – |
 
-Continuam válidos no novo modelo; só precisam de pequenos ajustes no Passo 1. Vão para a secção de **verificação** do relatório final.
+### Testes (verificação)
+
+| Ficheiro | Nº | O que verifica |
+|---|---|---|
+| `test_model.py` | 12 | Balanço de pedidos, reprodutibilidade, viagem calculada à mão, casos extremos, monotonia, forma do pico, zona do evento |
+| `test_metrics.py` | 9 | KPIs por zona e % de desistências calculados à mão; zonas somam o total; gráfico = KPI final; E0 sem KPIs do evento |
+| `test_crn.py` | 5 | Números aleatórios comuns: mesma procura da cidade e mesma frota inicial entre experiências |
+| `test_run.py` | 10 | Cenários (rejeita gralhas e cenários sem `overrides:`), ficheiros gravados, reprodutibilidade |
+| `test_stats.py` | 12 | IC e teste emparelhado comparados com contas à mão e com o scipy |
+| `test_plots.py` | 5 | Ficheiros gerados, banda do gráfico = IC, KPIs do evento "n/a" sem evento |
+| `test_matching.py` | 14 | Lote vs. imediato à mão; **lote ótimo face à força bruta** em 80 casos; nunca pior que o imediato; ligação ao modelo e janela |
+| `test_scenarios_phase2.py` | 5 | Cada cenário da Fase 2 só difere da sua referência no matching |
+
+Vão para a secção de **verificação** do relatório final.
 
 ---
 
@@ -159,3 +161,88 @@ Continuam válidos no novo modelo; só precisam de pequenos ajustes no Passo 1. 
 Os passos 3 a 7 (políticas, robustez, dados de NYC, relatório e extensões) estão detalhados no `projeto_guide.md`, secção 5.
 
 ---
+
+## 7. Metodologia das experiências (Fases 1 e 2)
+
+- **Replicações:** 30 por experiência, com as sementes 0…29 (`experiments/run.py`).
+- **Números aleatórios comuns:** o modelo usa uma sequência aleatória independente para cada fonte (frota inicial, procura da cidade, pico do evento, política), todas derivadas da semente. Com a mesma semente, todas as experiências têm **exatamente os mesmos pedidos da cidade e a mesma frota inicial**; as experiências com evento têm também os mesmos pedidos do evento. Uma diferença entre experiências deve-se, por isso, só à política.
+- **Intervalos de confiança:** média ± t(0,975; N−1) · s/√N (Law & Kelton). Comparações **emparelhadas por semente**: IC da diferença B − A; significativa se o IC não contém 0.
+- **Precisão:** com 30 replicações, a meia-largura do IC fica abaixo de 5% da média nos KPIs principais (o mais exigente, as desistências na cidade em E1, precisaria de 16).
+- **Reprodutibilidade:** os resultados são iguais em máquinas diferentes (verificado entre o computador da Diana e o ambiente de desenvolvimento).
+
+### Decisões de definição (tomadas na Fase 1)
+| Decisão | Escolha | Porquê |
+|---|---|---|
+| Zona de um pedido | Pelo **tipo** de passageiro: evento = pico do estádio; cidade = procura normal | Mede diretamente "o evento prejudica a cidade?" |
+| % de desistências | desistências ÷ (pedidos − ainda à espera de match no fim) | Quem já tem carro já não pode desistir; o mesmo cálculo nos gráficos e nos KPIs |
+| Espera | Do pedido à recolha, só de quem foi recolhido | Subestima a espera quando há muitas desistências: ler sempre junto com a % de desistências |
+| KPIs do evento num dia sem evento | "n/a" (NaN), não 0 | "0% de desistências no evento" num dia sem evento seria enganador |
+| Formato dos cenários | `name`, `description` e `overrides:` (só o que muda) | Um cenário mal escrito dá erro em vez de correr em silêncio com os valores do base |
+
+---
+
+## 8. Fase 1 – Baseline: E0 vs. E1 (H1)
+
+Análise completa em `notebooks/01_baseline_h1.ipynb`; figuras em `report/figures/`.
+
+| KPI | E0 (dia normal) | E1 (baseline) | E1 − E0 [IC 95%] |
+|---|---|---|---|
+| Desistências – evento | n/a | 49,4% | – |
+| Desistências – cidade | 0,0% | 15,2% | +15,2 p.p. [14,7; 15,8] |
+| Espera média – cidade | 1,5 min | 4,8 min | +3,3 min [3,2; 3,5] |
+| Espera P90 – cidade | 3,4 min | 15,6 min | +12,2 min [11,9; 12,6] |
+| Km vazios | 909 | 3079 | +2170 [2113; 2227] |
+
+**Conclusão: a H1 é rejeitada em parte.** O evento colapsa como previsto (cerca de metade dos passageiros do estádio desiste), mas **a cidade não sofre pouco**: passa de 0% para 15% de desistências, muito acima do limite de +2 p.p. do critério de otimização.
+
+**Mecanismo:** o matching imediato serve por ordem de chegada e dá a cada passageiro o carro livre mais próximo, onde quer que esteja. No pico, a fila do estádio "puxa" carros de toda a cidade: os passageiros da cidade ficam numa fila comum com os do estádio (fila de ≈ 0 → 5,3 min) e, quando têm carro, ele vem de longe (tempo do carro até à recolha de 1,3 → 8,3 min). Os km vazios triplicam.
+
+---
+
+## 9. Fase 2 – Matching em lote (H4)
+
+Análise completa em `notebooks/02_batch_h4.ipynb`.
+
+**O que foi feito:** `match_batch` em `supply/matching.py`. A cada janela, monta a matriz passageiro × carro com o tempo de recolha e resolve o problema de afetação com `scipy.optimize.linear_sum_assignment` (solução ótima: verificado contra força bruta nos testes). Quem fica sem carro passa para a janela seguinte. O modo é escolhido no config (`policy.matching: immediate | batch`).
+
+**Experiências:** E2 (lote, janela de 1 min), **E2b** (lote, janela de 30 s: experiência de controlo, com o mesmo ritmo de decisão do imediato) e **E0b** (lote num dia normal). O E2b separa o efeito do **algoritmo** (E2b − E1) do efeito da **janela** (E2 − E2b).
+
+| KPI | E1 imediato | E2 lote 1 min | E2b lote 30 s |
+|---|---|---|---|
+| Desistências – evento | 49,4% | 63,5% | 63,6% |
+| Desistências – cidade | 15,2% | 4,5% | 2,3% |
+| Desistências – total | 28,9% | 28,0% | 26,7% |
+| Espera P90 – cidade | 15,6 min | 6,6 min | 7,0 min |
+| Km vazios | 3079 | 2210 | 2330 |
+
+**Conclusões**
+1. **No pico, o lote muda quem é servido.** Protege a cidade (−10,8 p.p. de desistências [−11,2; −10,3]) e sacrifica o evento (+14,1 p.p. [13,4; 14,7]); no total desiste menos gente (−0,9 p.p.) e há −28% de km vazios.
+2. **A causa é o algoritmo, não a janela.** E2 e E2b têm o mesmo resultado no evento (diferença não significativa); a janela de 1 min só acrescenta +2,2 p.p. de desistências na cidade. **Uma janela mais curta é melhor.**
+3. **Mecanismo.** Minimizar o tempo total de recolha favorece os pedidos perto dos carros livres. Os pedidos do estádio estão todos no mesmo sítio, longe dos carros espalhados pela cidade, e ficam para trás. No pico, com o lote (E2b), a fila no estádio sobe de 6,1 para 8,3 min e a da cidade cai de 5,2 para 0,6 min.
+4. **H4 confirmada para o total, com ressalva.** O ganho do lote no pico é significativamente maior do que num dia normal: diferença das diferenças (E2 − E1) − (E0b − E0) de −3,5 p.p. [−3,7; −3,3] nas desistências totais. Num dia normal o lote é até ligeiramente pior (+2,6 p.p.), porque quem tem menos de 30 s de paciência desiste antes de a janela fechar. **Mas o ganho no pico vem todo da cidade, à custa do evento.**
+5. **Critério de otimização:** nenhuma variante cumpre. O E1 falha por muito (+15,2 p.p. na cidade face a E0); o E2b fica perto (+2,3 p.p. [2,1; 2,6]), mas com ≈ 64% de desistências no evento.
+
+---
+
+## 10. Próximos passos (atualizado a 23/12/2026)
+
+### Integração
+- [x] Fase 1 na `develop`
+- [ ] Tag `v0.1-baseline`
+- [ ] PR da Fase 2 (`feature/phase2-batch-matching` → `develop`)
+- [ ] Fase 3: juntar a `develop` à `feature/phase3-relocation`, trocar os cenários E3/E4 pelo formato `overrides:` (E4 = 5 ficheiros, X = 10…50) e abrir o PR
+- [ ] Testes do reposicionamento (verificação cruzada, Diana), depois de a Fase 3 estar na `develop`
+
+### Experiências e análise
+- [ ] E3 e E4 com 30 replicações e análise da H2/H3 (Catarina)
+- [ ] E5 (evento grande, "melhor + melhor"). **Sugestão da Fase 2:** o lote e o reposicionamento parecem complementares (o lote protege a cidade mas deixa o estádio sem carros por perto; o reposicionamento leva carros para perto do estádio). Candidato: **lote com janela de 30 s + reposicionamento com limite X**.
+
+### Questões em aberto (a decidir em conjunto)
+- Um carro em RELOCATING não pode aceitar pedidos enquanto vai a caminho, mesmo vazio. Manter?
+- O limite X% conta os carros a caminho ou parados no estádio **em cada momento** (não é um total de carros enviados). Escrever esta interpretação no relatório.
+- O custo do lote só tem o tempo de recolha (não há equidade entre zonas). Possível variante: dar prioridade a quem espera há mais tempo.
+- Primeira olhada à Fase 3 (10 replicações, só indicativa): o reposicionamento quase não muda as desistências no evento. Hipótese: com 150 carros e 20 pedidos/min o problema é de **capacidade**, não de posição.
+
+### Final
+- [ ] Visualização: decidir entre Pygame e Solara (com escolha de cenário)
+- [ ] Relatório final e apresentação
