@@ -37,6 +37,7 @@ from rideshare_sim.core.metrics import compute_kpis
 from rideshare_sim.model import load_params, run_replication
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
+ALLOWED_SCENARIO_KEYS = {"name", "description", "overrides"}
 
 
 # ------------------------------------------------------------ cenários
@@ -60,10 +61,22 @@ def deep_merge(base: dict, overrides: dict, path: str = "") -> dict:
 
 
 def load_scenario(path: Path | str, base: dict | None = None) -> tuple[str, dict]:
-    """Lê um cenário e devolve (nome, parâmetros completos)."""
+    """Lê um cenário e devolve (nome, parâmetros completos).
+
+    O cenário só pode ter as chaves `name`, `description` e `overrides`.
+    Um cenário escrito como cópia do base.yaml (sem `overrides:`) dá erro:
+    se não desse, as alterações seriam ignoradas em silêncio e a experiência
+    correria com os valores do base.
+    """
     path = Path(path)
     with open(path) as f:
         scenario = yaml.safe_load(f) or {}
+    unknown = set(scenario) - ALLOWED_SCENARIO_KEYS
+    if unknown:
+        raise ValueError(
+            f"{path.name}: chaves não permitidas no topo do cenário: {sorted(unknown)}. "
+            "Um cenário só tem `name`, `description` e `overrides:` "
+            "(com o que muda em relação ao base.yaml).")
     name = scenario.get("name", path.stem)
     params = deep_merge(base if base is not None else load_params(), scenario.get("overrides") or {})
     return name, params

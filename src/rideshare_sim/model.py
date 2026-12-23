@@ -23,6 +23,7 @@ import yaml
 
 from rideshare_sim.core.entities import PassengerType, RequestStatus
 from rideshare_sim.core.metrics import MODEL_REPORTERS
+from rideshare_sim.supply.matching import MATCHERS  # immediate | batch
 from rideshare_sim.demand.arrivals import city_requests, event_requests
 from rideshare_sim.demand.passenger import Passenger
 from rideshare_sim.supply.fleet import create_fleet
@@ -92,7 +93,13 @@ class RideshareModel(mesa.Model):
 
         # política
         policy = params["policy"]
-        self.match = match_immediate            # match_batch entra em feature/batch-matching
+        # matching: "immediate" (baseline, a cada passo) ou "batch" (Fase 2, a cada
+        # `batch_window_ticks` passos, com afetação ótima). Ver supply/matching.py.
+        self.matching_mode = policy["matching"]
+        if self.matching_mode not in MATCHERS:
+            raise ValueError(f"policy.matching desconhecido: {self.matching_mode!r} "
+                             f"(opções: {sorted(MATCHERS)})")
+        self.match = MATCHERS[self.matching_mode]
         self.batch_window_ticks = policy["batch_window_ticks"] if policy["matching"] == "batch" else 1
         self.relocation_enabled = policy["relocation"]["enabled"]
 

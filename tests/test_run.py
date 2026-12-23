@@ -39,6 +39,22 @@ def test_deep_merge_rejects_typos(params):
         deep_merge(params, {"demand": {"event": {"enabeld": False}}})
 
 
+def test_scenario_without_overrides_is_rejected(tmp_path):
+    """Um cenário que copia o base.yaml (sem `overrides:`) dá erro em vez de ser ignorado."""
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("name: bad\npolicy:\n  relocation:\n    enabled: true\n")
+    with pytest.raises(ValueError, match="policy"):
+        load_scenario(bad)
+
+
+def test_all_scenario_files_are_valid():
+    """Todos os ficheiros em config/scenarios/ carregam sem erro."""
+    files = sorted(SCENARIOS.glob("*.yaml"))
+    assert files
+    for f in files:
+        load_scenario(f)
+
+
 def test_e0_scenario_has_no_event():
     name, p = load_scenario(SCENARIOS / "e0_normal_day.yaml")
     assert name == "e0_normal_day"
