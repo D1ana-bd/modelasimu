@@ -383,7 +383,7 @@ Pequeno, mas tem de vir **primeiro**: as duas dependem disto.
 | **Branch** | `feature/experiments-policies` | `feature/relocation` e `feature/batch-matching` |
 | **Tarefas** | Configurar E2, E3 e E4 · gráfico do *trade-off* · painel de KPIs (evento vs. cidade) na visualização | Reposicionamento com limite X% · matching em lote (janela de 1 min, afetação ótima) · seletor de experiência na visualização |
 | **Editar** | `viz/app.py` (painel de KPIs) | `supply/matching.py` (`match_batch`), `model.py` (ligar o reposicionamento), `viz/app.py` (seletor) |
-| **Criar** | `config/scenarios/e2_batch.yaml`, `e3_relocation.yaml`, `e4_relocation_cap.yaml` · `experiments/tradeoff_plot.py` | `supply/relocation.py` · testes das políticas em `tests/test_model.py` |
+| **Criar** | `config/scenarios/e2_batch.yaml`, `e3_relocation.yaml`, `e4_relocation_cap10.yaml` · `experiments/tradeoff_plot.py` | `supply/relocation.py` · testes das políticas em `tests/test_model.py` |
 
 | Juntas |
 |---|

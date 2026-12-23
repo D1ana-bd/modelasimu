@@ -1,0 +1,16 @@
+# E4 – Reposicionamento com limite X = 30% da frota
+# (E4 são 5 cenários, um por cada X = 10, 20, 30, 40, 50). Testa a H3.
+name: e4_relocation_cap30
+description: "Evento normal, matching imediato, reposicionamento até 30% da frota"
+
+# Só se escreve o que muda em relação ao config/base.yaml
+overrides:
+  demand:
+    event:
+      enabled: true
+  policy:
+    matching: immediate
+    relocation:
+      enabled: true
+      cap_pct: 30
+      lead_min: 15
