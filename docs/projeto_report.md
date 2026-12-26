@@ -3,7 +3,7 @@
 > Este documento explica **o que já foi feito, porquê, o que mudou e quais são os próximos passos**.
 > Para o plano completo (modelo conceptual, prioridades, divisão por passos e ficheiros), ver `projeto_guide.md`.
 
-**Ponto de situação (23/12/2026):** o núcleo do modelo foi adaptado ao novo enquadramento (cidade inteira + pico do evento). A **Fase 1 (baseline, E0 vs. E1)** está na `develop`; a **Fase 2 (matching em lote, E2)** está na branch `feature/phase2-batch-matching`; a **Fase 3 (reposicionamento, E3–E4)** está implementada na `feature/phase3-relocation` e falta juntá-la e correr as experiências. Resultados e decisões das Fases 1 e 2 nas **secções 7 a 9**; próximos passos atualizados na **secção 10** (a secção 6 é o plano antigo).
+**Ponto de situação (25/12/2026):** o núcleo do modelo segue o novo enquadramento (cidade inteira + pico do evento). As **Fases 1 (baseline, E0 vs. E1)**, **2 (matching em lote, E2/E2b/E0b)** e **3 (reposicionamento preventivo, E3 e E4 com X = 10…50%)** já estão implementadas, verificadas (**107 testes a passar**) e corridas com 30 replicações. Resultados e decisões das Fases 1, 2 e 3 nas **secções 7 a 10**; próximos passos (Fase 4 – E5 e sensibilidade, mais gráfico do *trade-off*) na **secção 11** (a secção 6 é o plano antigo).
 
 ---
 
@@ -90,7 +90,7 @@ O modelo conceptual completo, organizado segundo **Robinson (2008)**, está no d
 
 ## 5. O que existe no código hoje
 
-O código segue o modelo conceptual novo. **75 testes a passar** (na `feature/phase2-batch-matching`).
+O código segue o modelo conceptual novo. **107 testes a passar** (na `feature/phase3-relocation`, já integrada com as Fases 1 e 2).
 
 | Ficheiro | O que faz | Fase |
 |---|---|---|
@@ -106,6 +106,8 @@ O código segue o modelo conceptual novo. **75 testes a passar** (na `feature/ph
 | `analysis/plots.py` | Gráficos (pessoas à espera ao longo do tempo, KPIs por zona) e tabela de KPIs | 1 |
 | `notebooks/01_baseline_h1.ipynb` | Análise da H1 | 1 |
 | `notebooks/02_batch_h4.ipynb` | Análise da H4 | 2 |
+| `experiments/tradeoff_plot.py` | Gráfico 2×2 e tabela do *trade-off* do reposicionamento (E1, E4, E3) | 3 |
+| `notebooks/03_relocation_h2_h3.ipynb` | Análise da H2 e H3 (reposicionamento e limite X%) | 3 |
 | `viz/pygame_app.py`, `viz/app.py` | Visualização (Pygame e Solara) | – |
 
 ### Testes (verificação)
@@ -118,8 +120,9 @@ O código segue o modelo conceptual novo. **75 testes a passar** (na `feature/ph
 | `test_run.py` | 10 | Cenários (rejeita gralhas e cenários sem `overrides:`), ficheiros gravados, reprodutibilidade |
 | `test_stats.py` | 12 | IC e teste emparelhado comparados com contas à mão e com o scipy |
 | `test_plots.py` | 5 | Ficheiros gerados, banda do gráfico = IC, KPIs do evento "n/a" sem evento |
-| `test_matching.py` | 14 | Lote vs. imediato à mão; **lote ótimo face à força bruta** em 80 casos; nunca pior que o imediato; ligação ao modelo e janela |
+| `test_matching.py` | 17 | Lote vs. imediato à mão; **lote ótimo face à força bruta** em 80 casos; nunca pior que o imediato; ligação ao modelo e janela |
 | `test_scenarios_phase2.py` | 5 | Cada cenário da Fase 2 só difere da sua referência no matching |
+| `test_relocation.py` | 33 | Verificação cruzada do reposicionamento: janela temporal, escolha dos mais próximos, limite `cap_pct`, viagem vazia à mão, CRN e cenários E3/E4 |
 
 Vão para a secção de **verificação** do relatório final.
 
@@ -224,7 +227,34 @@ Análise completa em `notebooks/02_batch_h4.ipynb`.
 
 ---
 
-## 10. Próximos passos (atualizado a 23/12/2026)
+## 10. Fase 3 – Reposicionamento preventivo com limite X% (H2 e H3)
+
+Análise completa em `notebooks/03_relocation_h2_h3.ipynb`; gráfico principal em `report/figures/tradeoff_e4_relocation.png`.
+
+**O que foi feito:** `relocate_to_event` em `supply/relocation.py`, método `Vehicle.relocate_to` em `supply/vehicle.py`, ligação no passo 4 de `RideshareModel.step()`, script `experiments/tradeoff_plot.py` e indicador visual no Pygame (`--relocate --cap X`). Na janela `-lead_min <= time_min < duration_min` (`-15` a `+60 min`), a plataforma envia os carros `IDLE` fora da zona do evento mais próximos para `world.stadium`, até que a soma de carros `RELOCATING` + `IDLE` na zona atinja `int(n_total * cap_pct / 100)` (`None` em E3 = sem limite).
+
+**Experiências (30 replicações cada, sementes 0…29, CRN):** **E3** (reposicionamento sem limite) e **E4** para `X = 10%, 20%, 30%, 40%, 50%`, comparadas de forma emparelhada face a **E1** (`X = 0%`) e **E0** (dia normal: `0,0%` de desistências na cidade; teto do critério = `2,0%`).
+
+| Experiência | Limite X | Desist. evento | Dif. evento vs. E1 [IC 95%] | Desist. cidade | Dif. cidade vs. E1 [IC 95%] | Espera evento | Espera cidade | Km vazios |
+|---|---|---|---|---|---|---|---|---|
+| **E1 baseline** | 0% | 49,4% | – | 15,2% | – | 15,5 min | 4,8 min | 3079 |
+| **E4 cap10** | 10% | 48,9% | −0,5 p.p. [−0,8; −0,3] | 15,2% | −0,1 p.p. [−0,2; +0,1] (n.s.) | 14,8 min | 4,9 min | 3156 |
+| **E4 cap20** | **20%** | **48,6%** | **−0,8 p.p. [−1,2; −0,5]** | **15,1%** | **−0,2 p.p. [−0,3; −0,02]** | 14,1 min | 5,1 min | 3247 |
+| **E4 cap30** | 30% | 48,8% | −0,6 p.p. [−1,1; −0,1] | 15,1% | −0,1 p.p. [−0,3; +0,1] (n.s.) | **14,0 min** | 5,3 min | 3373 |
+| **E4 cap40** | 40% | 49,8% | +0,3 p.p. [−0,2; +0,9] (n.s.) | 15,3% | +0,1 p.p. [−0,2; +0,3] (n.s.) | 14,2 min | 5,5 min | 3540 |
+| **E4 cap50** | 50% | 50,9% | +1,5 p.p. [+1,0; +2,0] | 15,6% | +0,4 p.p. [+0,1; +0,6] | 14,5 min | 5,8 min | 3703 |
+| **E3 sem limite** | 100% | 51,1% | +1,7 p.p. [+1,2; +2,2] | 15,7% | +0,5 p.p. [+0,2; +0,7] | 14,6 min | 5,9 min | 3745 |
+
+**Conclusões**
+1. **H2 parcialmente rejeitada (E3 prejudica a cidade e também não salva o evento).** Reposicionar sem limite agrava significativamente a cidade (+0,48 p.p. de desistências [+0,24; +0,72], +1,07 min de espera média e +666 km vazios), criando inclusivamente um mini-pico artificial de fila na cidade logo aos `t = −15 min` (antes do fim do jogo, quando toda a frota livre fica bloqueada em `RELOCATING`). Embora reduza a espera de quem chega a ser recolhido no evento (−0,93 min), **aumenta as desistências no próprio evento em +1,69 p.p. [+1,22; +2,16]**: concentrar a frota num único ponto obriga os pedidos da cidade antes do fim do jogo a puxar carros de volta desde o centro (+21,6% de km vazios).
+2. **Curva em "U" em função do limite X, com ótimo em X = 20% (30 carros).** Pré-posicionar 20% da frota reduz significativamente as desistências no evento (−0,82 p.p. [−1,16; −0,48]), as desistências totais (−0,44 p.p.) e o tempo médio de espera no evento (−1,38 min [−1,51; −1,26]), sem aumentar as desistências na cidade (−0,19 p.p.) e com um custo moderado de +168 km vazios (+5,5%). A partir de X ≥ 40%, o desperdício de capacidade em km vazios anula e inverte o benefício.
+3. **H3 rejeitada para o reposicionamento isolado quanto ao critério de otimização.** Embora X = 20% seja claramente o melhor equilíbrio da política de reposicionamento, as desistências na cidade ficam em 15,1% — muito acima do teto admissível de 2,0% (E0 + 2 p.p.).
+4. **Mecanismo (capacidade + fila FIFO global).** Primeiro, o reposicionamento cria apenas um *stock* inicial de até 30 carros para absorver o arranque do pico em `t = 0`, mas o evento gera ≈ 600 pedidos em 60 min: mal a fila se instala (`t ≈ +2 min`), o passo 3 (matching) consome todos os carros livres antes do passo 4 (reposicionamento). Segundo, enquanto o matching for **imediato**, a fila única por ordem de chegada continua a drenar os carros livres do resto da cidade durante todo o pico.
+5. **Implicação direta para a Fase 4 (E5).** As Fases 2 e 3 mostram que as duas políticas atuam sobre falhas opostas e complementares: o **matching em lote de 30 s (`E2b`)** protege a cidade (2,3% de desistências) mas deixa o estádio sem carros próximos; o **reposicionamento limitado (`X = 20%`)** aproxima carros do estádio sem drenar excessivamente a frota. A combinação das duas políticas é o candidato natural para a Fase 4.
+
+---
+
+## 11. Próximos passos (atualizado a 25/12/2026)
 
 ### Integração
 - [x] Fase 1 na `develop`
@@ -285,8 +315,9 @@ python -m analysis.stats experiments/results/e3_relocation.csv --compare experim
 - Se o reposicionamento precisar de aleatoriedade, deve usar `model.rng_policy` (e nunca `model.rng`), para não estragar os números aleatórios comuns.
 
 ### Experiências e análise
-- [ ] E3 e E4 com 30 replicações e análise da H2/H3 (Catarina)
-- [ ] E5 (evento grande, "melhor + melhor"). **Sugestão da Fase 2:** o lote e o reposicionamento parecem complementares (o lote protege a cidade mas deixa o estádio sem carros por perto; o reposicionamento leva carros para perto do estádio). Candidato: **lote com janela de 30 s + reposicionamento com limite X**.
+- [x] E3 e E4 com 30 replicações e análise estatística da H2/H3 (Catarina)
+- [x] Script `experiments/tradeoff_plot.py` e notebook `notebooks/03_relocation_h2_h3.ipynb` (Catarina)
+- [ ] E5 (evento grande, "melhor + melhor") e análise de sensibilidade (`experiments/sensitivity.py`). **Candidato natural das Fases 2 + 3:** **lote com janela de 30 s + reposicionamento com limite X = 20%**.
 
 ### Questões em aberto (a decidir em conjunto)
 - Um carro em RELOCATING não pode aceitar pedidos enquanto vai a caminho, mesmo vazio. Manter?
