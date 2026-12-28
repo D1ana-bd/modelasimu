@@ -243,16 +243,62 @@ def _dot(x, y, color, filled, r=3.6) -> str:
             f'stroke="{stroke}" stroke-width="{.8 if filled else 1.7}"/>')
 
 
-def map_svg(model, s: dict) -> str:
-    """Mapa da cidade: 1 célula = 10 unidades do desenho."""
+def _car(x, y, group, vertical=False) -> str:
+    """Carrinho visto de cima (mapa detalhado). Cheio = livre ou com passageiro; contorno = vai buscar."""
+    color, filled, _ = CAR_STYLE[group]
+    fill, line = (color, SURFACE) if filled else (SURFACE, color)
+    # vidros; o carro a reposicionar-se tem uma seta, para não depender só da cor
+    detail = ('<path d="M-1.6 -1.7L1.4 0L-1.6 1.7" fill="none" stroke="#fff" stroke-width="1.3"/>'
+              if group == "relocating" else
+              f'<rect x="-2.3" y="-1.7" width="4.6" height="3.4" rx=".9" fill="{line}" opacity=".85"/>')
+    return (f'<g transform="translate({x},{y}){" rotate(90)" if vertical else ""}">'
+            f'<rect x="-5.2" y="-3" width="10.4" height="6" rx="2" fill="{fill}" stroke="{line}" '
+            f'stroke-width="{.8 if filled else 1.4}"/>{detail}</g>')
+
+
+def _city_background(size_x: int, size_y: int) -> str:
+    """Quarteirões entre as ruas (os carros andam nas ruas). É só decoração.
+
+    Desenha um bocado de 5×5 quarteirões e repete-o (<pattern>), o que é muito
+    mais rápido do que desenhar os 1600 um a um.
+    """
+    tones = ("#e9e8e2", "#e3e2dc", "#edece7")
+    blocks = "".join(
+        f'<rect x="{i * 10 + 1.6}" y="{j * 10 + 1.6}" width="6.8" height="6.8" rx="1" '
+        f'fill="{"#dbe8d6" if (i, j) == (3, 1) else tones[(i * 2 + j * 3) % 3]}"/>'
+        for i in range(5) for j in range(5))
+    return (f'<defs><pattern id="blocks" x="5" y="5" width="50" height="50" patternUnits="userSpaceOnUse">'
+            f'{blocks}</pattern></defs><rect width="{size_x}" height="{size_y}" fill="#fbfbf9"/>'
+            f'<rect x="5" y="5" width="{size_x - 10}" height="{size_y - 10}" fill="url(#blocks)"/>'
+            f'<rect width="{size_x}" height="{size_y}" fill="none" stroke="#cfcec8"/>')
+
+
+def _stadium(x, y) -> str:
+    """Estádio visto de cima: bancadas e relvado."""
+    return (f'<g transform="translate({x},{y})">'
+            f'<ellipse rx="20" ry="16.5" fill="#cbc9c2" stroke="{EVENT}" stroke-width="2"/>'
+            f'<ellipse rx="15.5" ry="12" fill="#e9e8e2"/>'
+            '<rect x="-10" y="-6.5" width="20" height="13" rx="1" fill="#a8cda2" stroke="#fff"/>'
+            '<path d="M0 -6.5V6.5" stroke="#fff"/><circle r="2.4" fill="none" stroke="#fff"/></g>')
+
+
+def map_svg(model, s: dict, detailed: bool = False) -> str:
+    """Mapa da cidade: 1 célula = 10 unidades do desenho.
+
+    `detailed` = quarteirões, estádio e carrinhos (quando se vê um só cenário).
+    Na comparação os mapas são pequenos e as formas simples leem-se melhor.
+    """
     w = model.world
     size_x, size_y = w.width * 10, w.height * 10
     px = lambda c: (c[0] * 10 + 5, size_y - c[1] * 10 - 5)  # noqa: E731  (célula -> desenho)
-    out = [f'<svg class="rs-map" viewBox="0 0 {size_x} {size_y}" role="img" aria-label="City map">',
-           f'<rect width="{size_x}" height="{size_y}" fill="#fafaf8" stroke="#cfcec8"/>']
-    # ruas, a cada 5 células
-    out += [f'<path d="M{k} 0V{size_y}M0 {k}H{size_x}" stroke="{GRID}" stroke-width=".8"/>'
-            for k in range(50, size_x, 50)]
+    out = [f'<svg class="rs-map" viewBox="0 0 {size_x} {size_y}" role="img" aria-label="City map">']
+    if detailed:
+        out.append(_city_background(size_x, size_y))
+    else:
+        out.append(f'<rect width="{size_x}" height="{size_y}" fill="#fafaf8" stroke="#cfcec8"/>')
+        # ruas, a cada 5 células
+        out += [f'<path d="M{k} 0V{size_y}M0 {k}H{size_x}" stroke="{GRID}" stroke-width=".8"/>'
+                for k in range(50, size_x, 50)]
 
     # zona do evento (losango = distância Manhattan ≤ raio)
     sx, sy = px(w.stadium)
@@ -260,6 +306,8 @@ def map_svg(model, s: dict) -> str:
     if s["has_event"]:
         out.append(f'<path d="M{sx} {sy - r}L{sx + r} {sy}L{sx} {sy + r}L{sx - r} {sy}Z" '
                    f'fill="{EVENT_SOFT}" stroke="{EVENT}" stroke-dasharray="3 2"/>')
+    if detailed:
+        out.append(_stadium(sx, sy))
 
     # linha de cada carro até ao passageiro que vai buscar: mostra de onde vêm os carros
     for v in model.vehicles:
@@ -270,8 +318,13 @@ def map_svg(model, s: dict) -> str:
 
     # carros (os livres por cima, para se verem bem)
     for v in sorted(model.vehicles, key=lambda v: v.is_free):
-        color, filled, _ = CAR_STYLE[car_group(v)]
-        out.append(_dot(*px(v.pos), color, filled))
+        group = car_group(v)
+        if detailed:
+            # os carros andam primeiro na horizontal e só depois na vertical (ver GridWorld)
+            vertical = v.target is not None and v.pos[0] == v.target[0]
+            out.append(_car(*px(v.pos), group, vertical))
+        else:
+            out.append(_dot(*px(v.pos), *CAR_STYLE[group][:2]))
 
     # pedidos da cidade à espera (triângulo)
     for p in model.passengers:
@@ -280,9 +333,10 @@ def map_svg(model, s: dict) -> str:
             out.append(f'<path d="M{x} {y - 6}L{x + 5.5} {y + 4}H{x - 5.5}Z" fill="{CITY}" '
                        f'stroke="{INK}" stroke-width="1"/>')
 
-    # estádio e número de pessoas à espera
-    out.append(f'<rect x="{sx - 7}" y="{sy - 7}" width="14" height="14" rx="2" fill="{EVENT}" '
-               f'stroke="{SURFACE}" stroke-width="1.5"/>')
+    # estádio (na versão simples) e número de pessoas à espera
+    if not detailed:
+        out.append(f'<rect x="{sx - 7}" y="{sy - 7}" width="14" height="14" rx="2" fill="{EVENT}" '
+                   f'stroke="{SURFACE}" stroke-width="1.5"/>')
     if s["has_event"]:
         out.append(f'<g transform="translate({sx},{sy - r - 15})">'
                    f'<rect x="-50" y="-11" width="100" height="20" rx="10" fill="{SURFACE}" stroke="{EVENT}"/>'
@@ -293,15 +347,19 @@ def map_svg(model, s: dict) -> str:
 
 
 def legend_html(s: dict | None = None) -> str:
-    """Legenda do mapa. Com `s`, mostra também quantos carros há de cada tipo."""
+    """Legenda do mapa. Com `s` (um só cenário), usa carrinhos e mostra quantos há de cada tipo."""
     count = (lambda group: f' <b>{s["cars"][group]}</b>') if s else (lambda group: "")
     waiting = f' <b>{s["waiting_city"]}</b>' if s else ""
-    items = [f'<span><svg width="12" height="12" viewBox="-6 -6 12 12">{_dot(0, 0, c, f, 4.6)}</svg>'
-             f'{label}{count(g)}</span>' for g, (c, f, label) in CAR_STYLE.items()]
+    icon = ((lambda g: f'<svg width="17" height="11" viewBox="-6 -4 12 8">{_car(0, 0, g)}</svg>') if s else
+            (lambda g: f'<svg width="12" height="12" viewBox="-6 -6 12 12">'
+                       f'{_dot(0, 0, *CAR_STYLE[g][:2], 4.6)}</svg>'))
+    items = [f'<span>{icon(g)}'
+             f'{label}{count(g)}</span>' for g, (_, _, label) in CAR_STYLE.items()]
     items.append(f'<span><svg width="12" height="12" viewBox="-6 -6 12 12"><path d="M0 -5L5 4H-5Z" '
                  f'fill="{CITY}" stroke="{INK}"/></svg>City passenger waiting{waiting}</span>')
-    items.append(f'<span><svg width="12" height="12"><rect x="1" y="1" width="10" height="10" rx="2" '
-                 f'fill="{EVENT}"/></svg>Stadium</span>')
+    if not s:  # no mapa detalhado o estádio reconhece-se sozinho
+        items.append(f'<span><svg width="12" height="12"><rect x="1" y="1" width="10" height="10" rx="2" '
+                     f'fill="{EVENT}"/></svg>Stadium</span>')
     return f'<div class="rs-legend">{"".join(items)}</div>'
 
 
@@ -385,7 +443,7 @@ def panel_html(model, name: str, models: list, compare: bool) -> str:
     title = f'<div class="rs-title"><h3>{escape(short)}</h3><span>{escape(explanation)}</span></div>'
     if compare:  # a legenda é comum aos dois mapas e fica por cima (ver Page)
         return f'<section class="rs-panel">{title}{cards_html(s)}{map_svg(model, s)}<div class="rs-charts">{charts}</div></section>'
-    city = f'<div>{map_svg(model, s)}{legend_html(s)}</div>'
+    city = f'<div>{map_svg(model, s, detailed=True)}{legend_html(s)}</div>'
     return (f'<section class="rs-panel rs-single">{title}<div class="rs-split">{city}'
             f'<div class="rs-charts">{cards_html(s)}{charts}</div></div></section>')
 

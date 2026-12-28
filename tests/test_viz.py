@@ -32,7 +32,8 @@ def test_panel_draws_every_scenario(name):
         app.advance([model], until=minute)
         s = app.snapshot(model)
         assert sum(s["cars"].values()) == s["n_cars"] == 150
-        ET.fromstring(app.map_svg(model, s))  # SVG bem formado
+        for detailed in (True, False):
+            ET.fromstring(app.map_svg(model, s, detailed))  # SVG bem formado
         for title, cols, unit, top in app.CHARTS:
             ET.fromstring(app.chart_svg(model, title, cols, top or app.y_top([model], cols), unit))
         for compare in (True, False):
