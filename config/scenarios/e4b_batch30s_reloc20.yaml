@@ -1,0 +1,16 @@
+# Combinacao das melhores politicas das Fases 2 e 3 num evento normal
+# Matching em lote a cada 30 s (1 passo) + reposicionamento ate 20% da frota.
+name: e4b_batch30s_reloc20
+description: "Evento normal, matching em lote (30 s) e reposicionamento até 20% da frota"
+
+overrides:
+  demand:
+    event:
+      enabled: true
+  policy:
+    matching: batch
+    batch_window_ticks: 1
+    relocation:
+      enabled: true
+      cap_pct: 20
+      lead_min: 15

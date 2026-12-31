@@ -3,7 +3,7 @@
 > Este documento explica **o que já foi feito, porquê, o que mudou e quais são os próximos passos**.
 > Para o plano completo (modelo conceptual, prioridades, divisão por passos e ficheiros), ver `projeto_guide.md`.
 
-**Ponto de situação (25/12/2026):** o núcleo do modelo segue o novo enquadramento (cidade inteira + pico do evento). As **Fases 1 (baseline, E0 vs. E1)**, **2 (matching em lote, E2/E2b/E0b)** e **3 (reposicionamento preventivo, E3 e E4 com X = 10…50%)** já estão implementadas, verificadas (**107 testes a passar**) e corridas com 30 replicações. Resultados e decisões das Fases 1, 2 e 3 nas **secções 7 a 10**; próximos passos (Fase 4 – E5 e sensibilidade, mais gráfico do *trade-off*) na **secção 11** (a secção 6 é o plano antigo).
+**Ponto de situação (30/12/2026):** todas as fases de simulação e análise (**Fases 1, 2, 3 e 4**) estão implementadas, verificadas e corridas com 30 replicações CRN. Resultados e decisões nas **secções 7 a 11**; relatório final consolidado em **`report/report.md`**; estado final na **secção 12**.
 
 ---
 
@@ -108,6 +108,9 @@ O código segue o modelo conceptual novo. **107 testes a passar** (na `feature/p
 | `notebooks/02_batch_h4.ipynb` | Análise da H4 | 2 |
 | `experiments/tradeoff_plot.py` | Gráfico 2×2 e tabela do *trade-off* do reposicionamento (E1, E4, E3) | 3 |
 | `notebooks/03_relocation_h2_h3.ipynb` | Análise da H2 e H3 (reposicionamento e limite X%) | 3 |
+| `experiments/sensitivity.py` | Análise de sensibilidade (frota, paciência, `lead_min`) e gráfico 3×2 | 4 |
+| `notebooks/04_robustness_e5_sensitivity.ipynb` | Análise de E4b (política combinada), E5 (evento grande) e sensibilidade | 4 |
+| `report/report.md` | Relatório final consolidado (Fases 1 a 4, figuras e conclusões) | 6 |
 | `viz/pygame_app.py`, `viz/app.py` | Visualização (Pygame e Solara) | – |
 
 ### Testes (verificação)
@@ -254,7 +257,32 @@ Análise completa em `notebooks/03_relocation_h2_h3.ipynb`; gráfico principal e
 
 ---
 
-## 11. Próximos passos (atualizado a 25/12/2026)
+## 11. Fase 4 – Política combinada (`E4b`) e Evento Grande (`E5`)
+
+**Cenários corridos (30 replicações CRN cada):**
+- `e4b_batch30s_reloc20` (evento normal `20/min`, matching em lote `30 s` + reposicionamento até `20%` da frota);
+- `e5_big_event_baseline` (evento grande `35/min`, matching imediato, sem reposicionamento);
+- `e5_big_event` (evento grande `35/min`, matching em lote `30 s` + reposicionamento até `20%`).
+
+| Experiência | Pico | Política | Desist. evento | Desist. cidade | Desist. total | Espera evento | Km vazios |
+|---|---|---|---|---|---|---|---|
+| **E1 baseline** | 20/min | Imediato | 49,4% | 15,2% | 28,9% | 15,5 min | 3079 |
+| **E2b lote 30 s** | 20/min | Lote 30 s | 63,6% | 2,3% | 26,7% | 16,5 min | 2330 |
+| **E4b combinada** | 20/min | Lote 30 s + Reposic. 20% | **62,0%** | **2,2%** | **26,0%** | **14,5 min** | **2457** |
+| **E5 baseline** | 35/min | Imediato | 64,5% | 21,0% | 44,2% | 18,6 min | 3346 |
+| **E5 evento grande** | 35/min | Lote 30 s + Reposic. 20% | 76,2% | **2,5%** | **41,9%** | **18,0 min** | **2583** |
+
+**Conclusões (`E4b` e `E5`):**
+1. **Sinergia entre Lote 30 s e Reposicionamento 20% (`E4b − E2b`):** sobre o lote de 30 s, o reposicionamento a 20% baixa as desistências no evento em **−1,58 p.p. [−1,90; −1,26]** e a espera no evento em **−2,05 min [−2,19; −1,91]** (quase o dobro do efeito que tinha sob matching imediato, −0,82 p.p., porque o lote não desvia os carros reposicionados para pedidos longínquos da cidade antes de `t = 0`). `E4b` obtém a menor desistência global de todas as políticas (26,05%, −2,81 p.p. face a E1), −20% de km vazios e deixa a cidade em **2,24% [2,05%; 2,44%]** (a 0,24 p.p. do teto de 2,0%).
+2. **Robustez no Evento Grande (`E5`, +75% de pico):** sem política (`E5 baseline`), a cidade colapsa para 21,0% de desistências. Com `E5`, mesmo com 35 pedidos/min no estádio, **a cidade mantém-se protegida em 2,54% (−18,43 p.p. [−18,93; −17,93])**, servem-se mais pedidos no total (−2,31 p.p. de desistências globais) e poupam-se −763 km vazios (−22,8%).
+3. **Sensibilidade (`experiments/sensitivity.py` → `report/figures/sensitivity_phase4.png`):**
+   - *Frota (`120..250` carros):* com **180 carros** (+20%), `E4b` já cumpre estritamente o critério (`1,42% [1,25%; 1,59%] ≤ 2,0%`), enquanto o `E1` nem com **250 carros** (+67%) o cumpre (`5,62% > 2,0%`). Confirma que aos 150 carros o limite era de capacidade física.
+   - *Paciência (`5..20 min`):* em `E4b`, mais paciência reduz as desistências em ambas as zonas (`3,39% → 1,54%` na cidade); em `E1`, paradoxalmente, mais paciência **agrava** as desistências na cidade (`14,42% → 16,41%`) porque os pedidos do estádio desistem menos cedo e entopem mais tempo a fila FIFO única.
+   - *Antecedência (`lead_min = 5..35 min`):* ganho no evento estável e ligeiramente melhor entre `5 e 15 min` (−1,68 a −1,58 p.p. face a E2b), enquanto os km vazios sobem sempre com `lead_min` (`2432 → 2495 km`).
+
+---
+
+## 12. Próximos passos (atualizado a 30/12/2026)
 
 ### Integração
 - [x] Fase 1 na `develop`
@@ -317,7 +345,7 @@ python -m analysis.stats experiments/results/e3_relocation.csv --compare experim
 ### Experiências e análise
 - [x] E3 e E4 com 30 replicações e análise estatística da H2/H3 (Catarina)
 - [x] Script `experiments/tradeoff_plot.py` e notebook `notebooks/03_relocation_h2_h3.ipynb` (Catarina)
-- [ ] E5 (evento grande, "melhor + melhor") e análise de sensibilidade (`experiments/sensitivity.py`). **Candidato natural das Fases 2 + 3:** **lote com janela de 30 s + reposicionamento com limite X = 20%**.
+- [x] Combinação `E4b` (`Lote 30 s + Reposic. 20%`), Evento Grande `E5`, `experiments/sensitivity.py` e `notebooks/04_robustness_e5_sensitivity.ipynb` (Catarina)
 
 ### Questões em aberto (a decidir em conjunto)
 - Um carro em RELOCATING não pode aceitar pedidos enquanto vai a caminho, mesmo vazio. Manter?

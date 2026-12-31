@@ -1,0 +1,17 @@
+# E5 - Evento grande com a melhor combinacao de politicas
+# Pico de 35 pedidos/min (+75% face ao evento normal) com lote 30 s + reposicionamento 20%.
+name: e5_big_event
+description: "Evento grande (pico 35 pedidos/min), lote 30 s e reposicionamento até 20% da frota"
+
+overrides:
+  demand:
+    event:
+      enabled: true
+      peak_rate_per_min: 35
+  policy:
+    matching: batch
+    batch_window_ticks: 1
+    relocation:
+      enabled: true
+      cap_pct: 20
+      lead_min: 15

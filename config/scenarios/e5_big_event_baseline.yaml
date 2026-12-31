@@ -1,0 +1,13 @@
+# Controlo do evento grande (referencia para E5): pico de 35 pedidos/min sem politicas
+name: e5_big_event_baseline
+description: "Evento grande (pico 35 pedidos/min), matching imediato, sem reposicionamento"
+
+overrides:
+  demand:
+    event:
+      enabled: true
+      peak_rate_per_min: 35
+  policy:
+    matching: immediate
+    relocation:
+      enabled: false

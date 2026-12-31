@@ -170,21 +170,82 @@ Para separar o efeito do **algoritmo de otimização** do efeito do **atraso da 
 
 ---
 
-### 4.4 Fase 4 — Combinação de Políticas, Evento Grande (`E5`) e Sensibilidade *(próxima etapa)*
+### 4.4 Fase 4 — Combinação de Políticas (`E4b`), Evento Grande (`E5`) e Sensibilidade
 
-Os resultados das Fases 2 e 3 revelam uma **complementaridade direta** entre as duas políticas estudadas:
-- O **matching em lote a cada 30 s (`E2b`)** trava a drenagem de carros distantes e protege o resto da cidade (`2,3%` de desistências), mas penaliza o estádio por falta de carros próximos;
-- O **reposicionamento preventivo limitado (`X = 20%`)** coloca um *stock* controlado de veículos junto ao estádio sem esvaziar a cidade.
+Os resultados das Fases 2 e 3 revelaram uma **complementaridade direta** entre as duas políticas estudadas: o **matching em lote a cada 30 s (`E2b`)** trava a drenagem de carros distantes e protege a cidade, mas penaliza o estádio por falta de veículos próximos; o **reposicionamento preventivo limitado (`X = 20%`)** coloca um *stock* controlado de veículos junto ao estádio sem perturbar a cidade antes do jogo. Avaliou-se por isso a política combinada **`E4b` (`Lote 30 s + Reposicionamento 20%`)** tanto no evento normal (`20 pedidos/min`) como sob um **evento grande (`E5`, pico de `35 pedidos/min`, +75% de procura no estádio)** face ao respetivo controlo sem políticas (`E5 Baseline`).
 
-Na **Fase 4**, avaliar-se-á a combinação conjunta destas políticas, a sua robustez perante um **evento grande (`E5`)** e a **análise de sensibilidade** aos parâmetros críticos do modelo (tamanho da frota, paciência dos passageiros e antecedência `lead_min`).
+| Experiência | Pico Estádio | Política | Desist. Evento (%) | Desist. Cidade (%) | Desist. Total (%) | Espera Evento (min) | Espera P90 Cidade (min) | Km Vazios (km) |
+|---|---|---|---|---|---|---|---|---|
+| **`E1` (Baseline)** | 20/min | Imediato | 49,42% | 15,24% | 28,85% | 15,49 | 15,65 | 3079 |
+| **`E4` (`cap20`)** | 20/min | Imediato + Reposic. 20% | 48,61% | 15,06% | 28,42% | 14,11 | 15,63 | 3247 |
+| **`E2b` (Lote 30 s)** | 20/min | Lote 30 s | 63,57% | 2,32% | 26,72% | 16,53 | 6,96 | 2330 |
+| **`E4b` (Combinada)** ⭐ | 20/min | **Lote 30 s + Reposic. 20%** | **62,00%** | **2,24%** | **26,05%** | **14,48** | 7,13 | **2457** |
+| **`E5` Baseline** | **35/min** | Imediato (sem política) | 64,49% | 20,97% | 44,23% | 18,63 | 17,19 | 3346 |
+| **`E5` (Evento Grande)** | **35/min** | **Lote 30 s + Reposic. 20%** | 76,25% | **2,54%** | **41,92%** | **18,04** | **7,40** | **2583** |
+
+![Pessoas à espera no Evento Grande: E5 Baseline vs E5 Combinada](figures/waiting_e5_big_event_baseline_vs_e5_big_event.png)
+
+**Análise e conclusões sobre `E4b` e `E5`:**
+1. **Sinergia super-aditiva entre Lote 30 s e Reposicionamento 20% (`E4b − E2b`):** Adicionar o reposicionamento preventivo a 20% sobre o matching em lote de 30 s reduz as desistências no evento em **`−1,58 p.p.` `[−1,90; −1,26]`** e a espera média no evento em **`−2,05 min` `[−2,19; −1,91]`** — **quase o dobro do ganho que o reposicionamento alcançava sob matching imediato (`−0,82 p.p.`)** — sem qualquer degradação das desistências na cidade (`2,32% → 2,24%`, diferença `−0,08 p.p.` n.s.). O mecanismo é claro: sob matching imediato, pedidos normais da cidade entre `−15` e `0 min` desviavam parte dos carros acabados de reposicionar; sob matching em lote, a cidade é servida pelos carros que já lhe estão próximos, preservando os `30` carros pré-posicionados no estádio para o início da saída do jogo (`t = 0`). Globalmente, **`E4b` é a política com menor taxa de desistência total (`26,05%`, `−2,81 p.p.` face a `E1`)**, corta `−622 km` vazios (`−20,2%`) e poupa `−28,4 kg` de $\text{CO}_2$, ficando a apenas `0,24 p.p.` do teto estrito de `2,00%` na cidade.
+2. **Robustez sob o Evento Grande (`E5`, +75% de pico no estádio):** Sem intervenção (`E5 Baseline`), um evento de `35 pedidos/min` provoca rutura generalizada em toda a cidade (`20,97%` de desistências na cidade e `44,23%` no total). A política combinada (`E5`) **isola quase completamente o resto da cidade do choque**, reduzindo as desistências na cidade em **`−18,43 p.p.` `[−18,93; −17,93]`** (para **`2,54%`**, apenas `+0,30 p.p.` acima do evento normal!), cortando a espera `P90` na cidade de `17,19` para `7,40 min`, servindo mais passageiros no total (`−2,31 p.p.` de desistências globais) e poupando `−763 km` vazios (`−22,8%`). A subida das desistências no estádio (`76,25%`) reflete o limite físico de uma frota fixa de `150` veículos perante um pico que excede a capacidade instalada.
+
+#### Análise de Sensibilidade (Frota, Paciência e Antecedência)
+
+Para testar a robustez das conclusões aos pressupostos do modelo (`experiments/sensitivity.py`, 30 replicações CRN por configuração), variaram-se separadamente o **tamanho da frota** (`N ∈ {120, 150, 180, 210, 250}`), a **paciência média dos passageiros** (`{5, 10, 15, 20}` min) e a **antecedência do reposicionamento** (`lead_min ∈ {5, 10, 15, 25, 35}` min).
+
+| Fator | Valor | `E1` Evento (%) | `E1` Cidade (%) | `E4b` Evento (%) | `E4b` Cidade (%) | `E4b` Total (%) | Cumpre `≤ E0 + 2 p.p.`? |
+|---|---|---|---|---|---|---|---|
+| **Frota (`N`)** | 120 carros | 59,76% | 21,26% | 76,74% | 4,31% | 33,16% | Não |
+| **Frota (`N`)** | 150 carros *(base)* | 49,42% | 15,24% | 62,00% | 2,24% | 26,05% | Não *(+0,24 p.p.)* |
+| **Frota (`N`)** | **180 carros** | 40,01% | 11,69% | **49,18%** | **1,42%** `[1,25; 1,59]` | **20,45%** | **Sim** |
+| **Frota (`N`)** | 210 carros | 31,71% | 8,75% | 37,06% | 0,95% `[0,80; 1,10]` | 15,35% | **Sim** |
+| **Frota (`N`)** | 250 carros | 21,66% | 5,62% | 22,72% | 0,58% `[0,48; 0,69]` | 9,43% | **Sim** |
+| **Paciência** | 5 min | 52,76% | 14,42% | 63,18% | 3,39% | 27,21% | Não |
+| **Paciência** | 10 min *(base)* | 49,42% | 15,24% | 62,00% | 2,24% | 26,05% | Não |
+| **Paciência** | 15 min | 45,79% | 15,93% | 59,74% | 1,81% `[1,59; 2,03]` | 24,89% | Média ≤ teto |
+| **Paciência** | 20 min | 42,75% | 16,41% | 57,45% | 1,54% `[1,39; 1,68]` | 23,82% | **Sim** |
+| **Antecedência** | 5 min | — | — | 61,89% (`−1,68 p.p.` vs `E2b`) | 2,27% | 26,02% (`2432 km` vazios) | Não |
+| **Antecedência** | 10 min | — | — | 61,91% (`−1,66 p.p.` vs `E2b`) | 2,32% | 26,06% (`2438 km` vazios) | Não |
+| **Antecedência** | 15 min *(base)* | — | — | 62,00% (`−1,58 p.p.` vs `E2b`) | 2,24% | 26,05% (`2457 km` vazios) | Não |
+| **Antecedência** | 25 min | — | — | 62,18% (`−1,39 p.p.` vs `E2b`) | 2,17% | 26,08% (`2478 km` vazios) | Não |
+| **Antecedência** | 35 min | — | — | 62,00% (`−1,57 p.p.` vs `E2b`) | 2,24% | 26,05% (`2495 km` vazios) | Não |
+
+![Análise de sensibilidade da Fase 4: frota, paciência e antecedência](figures/sensitivity_phase4.png)
+
+**Três conclusões estruturais da sensibilidade:**
+1. **Tamanho da frota (confirmação do gargalo de capacidade):** Com **180 veículos** (+20% face ao baseline), a política combinada `E4b` **cumpre estritamente o critério de otimização** (`1,42% [1,25%; 1,59%] ≤ 2,00%` na cidade, reduzindo simultaneamente o evento para `49,2%`). Com `250` veículos, o sacrifício no evento desaparece quase por completo (`22,7%` em `E4b` vs. `21,7%` em `E1`). Em contraste, **sob matching imediato (`E1`), nem com 250 veículos (+67% de frota!) a cidade cumpre o critério** (`5,62% > 2,00%`): aumentar a frota sem corrigir a política de despacho continua a drenar a cidade.
+2. **Paciência dos passageiros (efeito emergente paradoxal no baseline):** Sob `E4b`, passageiros mais pacientes reduzem monotonicamente as desistências tanto no evento (`63,2% → 57,5%`) como na cidade (`3,39% → 1,54%`). Já **no baseline `E1`, maior paciência agrava as desistências na cidade (`14,42% → 16,41%`)**: quando os espectadores do estádio toleram esperar mais tempo, abandonam menos cedo e permanecem mais minutos a bloquear a fila FIFO global à frente dos pedidos normais da cidade.
+3. **Antecedência do reposicionamento (`lead_min`):** O ganho do reposicionamento a 20% sobre `E2b` é robusto em toda a gama `5–35 min`, sendo ligeiramente superior entre **`5 e 15 min`** (`−1,68` a `−1,58 p.p.` no evento) enquanto os quilómetros vazios crescem monotonicamente com a antecedência (`2432 → 2495 km`). Como os `30` veículos livres mais próximos já se encontram tipicamente a `5–7,5 min` do estádio, iniciar o reposicionamento `10 a 15 min` antes do fim do jogo é suficiente e evita mobilizações vazias prematuras.
 
 ---
 
-## 5. Síntese Preliminar das Hipóteses (Fases 1 a 3)
+## 5. Síntese das Hipóteses (`H1` a `H4`)
 
-| Hipótese | Enunciado | Veredito Experimental (30 replicações, IC 95%) |
+| Hipótese | Enunciado | Veredito Experimental (30 replicações CRN, IC 95%) |
 |---|---|---|
 | **H1** | Sem política (`E1`), o evento colapsa e a cidade quase não é afetada | **Rejeitada em parte:** o evento colapsa (`49,4%`), mas a cidade também sofre fortemente (`0,0% → 15,2%`) devido à fila FIFO global |
-| **H2** | Reposicionar sem limite (`E3`) ajuda o evento mas prejudica a cidade | **Rejeitada em parte:** prejudica a cidade (`+0,48 p.p.`, `+1,07 min`, `+666 km` vazios), mas também aumenta as desistências no evento (`+1,69 p.p.`) por excesso de deslocações vazias |
-| **H3** | Existe um limite intermédio `X%` (`E4`) que cumpre o critério | **Ótimo interior confirmado em `X = 20%`** (`−0,82 p.p.` e `−1,38 min` no evento), mas **não cumpre isoladamente o critério** (`15,1% > 2,0%` na cidade) sob matching imediato |
-| **H4** | O matching em lote ajuda mais no pico do que num dia normal | **Confirmada no total** (`−3,5 p.p.` *diff-in-diff*), mas o ganho resulta de proteger a cidade (`15,2% → 2,3%` em `E2b`) à custa do evento (`49,4% → 63,6%`) |
+| **H2** | Reposicionar sem limite (`E3`) ajuda o evento mas prejudica a cidade | **Rejeitada em parte:** prejudica a cidade (`+0,48 p.p.`, `+1,07 min`, `+666 km` vazios e fila artificial pré-jogo aos `−15 min`), e aumenta também as desistências no evento (`+1,69 p.p.`) |
+| **H3** | Existe um limite intermédio `X%` (`E4`) que cumpre o critério | **Ótimo interior confirmado em `X = 20%`** (`−0,82 p.p.` isolado; **`−1,58 p.p.` combinado com lote**), cumprindo estritamente o critério a partir de `~180` veículos (`1,42% ≤ 2,0%`) |
+| **H4** | O matching em lote ajuda mais no pico do que num dia normal | **Confirmada no total** (`−3,5 p.p.` *diff-in-diff*), protegendo a cidade (`15,2% → 2,3%` em `E2b`) e cortando `28%` dos km vazios, à custa do evento quando usado sem reposicionamento |
+
+---
+
+## 6. Conclusões Finais, Recomendação à Plataforma e Trabalho Futuro
+
+### 6.1 Recomendação Prescritiva
+Para gerir um pico de procura localizado previsível (como a saída de um jogo ou concerto), **nenhuma das duas políticas isoladas é suficiente**: o matching imediato permite que a fila concentrada drene toda a cidade, enquanto o matching em lote puro protege a cidade mas deixa o evento sem veículos próximos. A política recomendada à plataforma TVDE é a **combinação `E4b`**:
+1. **Despacho por matching ótimo em lote com janela curta (`30 s`):** elimina deslocações vazias longas através da cidade (`−20%` a `−23%` de `km_empty` e emissões de $\text{CO}_2$) e blinda o serviço regular da cidade (`≈ 2,2%–2,5%` de desistências mesmo sob um evento grande `+75%`);
+2. **Reposicionamento preventivo limitado a `X = 20%` da frota, iniciado `10 a 15 min` antes do fim do evento:** pré-posiciona os veículos livres mais próximos junto ao estádio sem gerar filas pré-evento na cidade, rendendo quase o dobro da redução de desistências no evento (`−1,58 p.p.` e `−2,05 min` de espera) graças ao matching em lote;
+3. **Dimensionamento de capacidade:** caso a plataforma exija cumprir estritamente `< 2,0%` de desistências na cidade sem penalizar o evento face ao baseline, deve combinar a política `E4b` com um reforço temporário de frota na ordem de `+20%` (`≈ 180` veículos ativos).
+
+### 6.2 Limitações e Trabalho Futuro
+As conclusões devem ser lidas à luz das simplificações deliberadas do modelo conceptual: ausência de congestionamento rodoviário em redor do estádio (`P2`), frota fixa sem resposta elástica de motoristas a incentivos tarifários (`P3`, `P7`) e função de custo do lote puramente baseada na distância de recolha. Como extensões naturais destacam-se:
+- **Ponderação de equidade no matching em lote:** subtrair ao custo de recolha um termo proporcional ao tempo já esperado (`c_{ij} = t_{\text{recolha}}(i, j) - \alpha \cdot w_i`), permitindo ajustar continuamente a fronteira de Pareto entre cidade e evento;
+- **Partilha de viagens (*ride-pooling*) à saída do estádio:** agrupar dois ou mais passageiros do evento com destinos próximos no mesmo veículo, atacando diretamente o gargalo físico de capacidade identificado na Fase 4;
+- **Calibração empírica com dados reais (ex.: NYC TLC + calendário de jogos no Yankee Stadium):** ajustar taxas de chegada, distribuição espacial e paciência a registos históricos reais.
+
+---
+
+## Referências
+- Law, A. M., & Kelton, W. D. (2000). *Simulation Modeling and Analysis* (3rd ed.). McGraw-Hill.
+- Robinson, S. (2008). Conceptual modelling for simulation Part I: definition and requirements. *Journal of the Operational Research Society*, 59(3), 278–290.
